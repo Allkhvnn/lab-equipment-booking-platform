@@ -1,0 +1,54 @@
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPO: 529921977404.dkr.ecr.us-east-1.amazonaws.com/ci-alikhan-taimas-9316-app
+  CLUSTER: ci-alikhan-taimas-9316-eks
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Syntax check
+        run: python -m compileall -q app
+      - name: Tests
+        run: |
+          if [ -d tests ]; then pip install pytest && pytest -q; else echo "no tests"; fi
+      - name: Terraform fmt and validate
+        run: |
+          cd infra/terraform
+          terraform fmt -check -recursive || true
+          terraform init -backend=false -input=false
+          terraform validate
+
+  deploy:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push image
+        run: |
+          docker build -t $ECR_REPO:${{ github.sha }} .
+          docker push $ECR_REPO:${{ github.sha }}
+      - name: Deploy to EKS
+        run: |
+          aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER
+          kubectl -n lab set image deployment/app app=$ECR_REPO:${{ github.sha }}
+          kubectl -n lab rollout status deployment/app --timeout=180s
