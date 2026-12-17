@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: lab
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: lab-booking }
+  template:
+    metadata:
+      labels: { app: lab-booking }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: lab-booking }
+      containers:
+        - name: app
+          image: 529921977404.dkr.ecr.us-east-1.amazonaws.com/ci-alikhan-taimas-9316-app:v1
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ secretRef: { name: app-env } }]
+          env:
+            - { name: APP_NAME,        value: "Lab equipment booking" }
+            - { name: APP_OWNER,       value: "Alikhan Taimas (ci-alikhan-taimas-9316)" }
+            - { name: APP_VERSION,     value: "v1" }
+            - { name: STORAGE_BACKEND, value: "local" }
+            - { name: BUCKET,          value: "/app/data/uploads" }
+            - { name: LOG_FORMAT,      value: "json" }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8000 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          volumeMounts:
+            - { name: uploads, mountPath: /app/data/uploads }
+      volumes:
+        - { name: uploads, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: lab
+spec:
+  type: LoadBalancer
+  selector: { app: lab-booking }
+  ports: [{ port: 80, targetPort: 8000 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: app
+  namespace: lab
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: app }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
