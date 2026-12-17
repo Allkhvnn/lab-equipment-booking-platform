@@ -24,6 +24,7 @@ jobs:
       - name: Tests
         run: |
           if [ -d tests ]; then pip install pytest httpx2 && pytest -q; else echo "no tests"; fi
+      - uses: hashicorp/setup-terraform@v3
       - name: Terraform fmt and validate
         run: |
           cd infra/terraform
@@ -52,3 +53,4 @@ jobs:
           aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER
           kubectl -n lab set image deployment/app app=$ECR_REPO:${{ github.sha }}
           kubectl -n lab rollout status deployment/app --timeout=180s
+
