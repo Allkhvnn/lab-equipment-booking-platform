@@ -23,7 +23,7 @@ jobs:
         run: python -m compileall -q app
       - name: Tests
         run: |
-          if [ -d tests ]; then pip install pytest && pytest -q; else echo "no tests"; fi
+          if [ -d tests ]; then pip install pytest httpx2 && pytest -q; else echo "no tests"; fi
       - name: Terraform fmt and validate
         run: |
           cd infra/terraform
