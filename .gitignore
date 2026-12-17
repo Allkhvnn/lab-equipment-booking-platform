@@ -18,3 +18,8 @@ data/
 # keys
 *.pem
 *.key
+
+.terraform/
+*.tfstate*
+*.tfvars
+
